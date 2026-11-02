@@ -194,6 +194,24 @@ h1{font-weight:800;letter-spacing:-.02em;font-size:20px}
 @media(max-width:640px){.cd{min-height:58px;padding:4px;align-items:center}.chip,.more{display:none}.cn{flex-direction:column;gap:3px}.dn{font-size:13px}.bdg{min-width:17px;height:17px;font-size:10px;padding:0 4px}}
 </style>
 <style>
+.cb{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--mu);background:none;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;position:relative;transition:border-color .2s,background-color .25s,transform .2s}
+.cb:hover{border-color:var(--ok);transform:scale(1.12)}
+.cb svg{width:13px;height:13px;fill:none;stroke:var(--onac);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24}
+.cb.on{background:var(--ok);border-color:var(--ok)}
+.cb.on svg{stroke-dashoffset:0}
+.cb.fresh svg{stroke-dashoffset:24;animation:tick .35s ease .08s forwards}
+.cb.pop::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--ok);animation:ring .55s ease-out forwards}
+.tt{background:linear-gradient(currentColor,currentColor) 0 55%/0 2px no-repeat;transition:background-size .35s ease .1s,color .3s}
+.row .tt{flex:1;margin:0 10px}
+.completing .tt{background-size:100% 2px;color:var(--mu)}
+.completing{animation:out .35s ease .35s forwards}
+.is-done .tt{text-decoration:line-through;color:var(--mu)}
+@keyframes tick{to{stroke-dashoffset:0}}
+@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(2.3);opacity:0}}
+@keyframes out{to{opacity:0;transform:translateX(18px)}}
+@media (prefers-reduced-motion:reduce){.cb.fresh svg{stroke-dashoffset:0}}
+</style>
+<style>
 .gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;animation:fade .25s ease}
 #sync{font-size:12px;color:var(--mu)}
 .tabs{display:flex;gap:4px;margin-bottom:14px;background:var(--ac2);padding:4px;border-radius:10px}
@@ -228,7 +246,7 @@ function anim(){const m=document.getElementById('main');m.classList.remove('anim
 function go(t){tab=t;q='';render();anim()}
 function fv(f){return Object.fromEntries(new FormData(f))}
 function taskCard(t){const late=t.due&&t.due<today()&&t.status!='done';
-return `<div class="item click" onclick="openD(event,'tasks',${t.id})"><div class="t">${esc(t.title)}</div><div class="meta"><span class="${t.pri}">● ${t.pri}</span>${t.due?`<span class="${late?'late':''}">${late?'Overdue · ':''}${fd(t.due)}</span>`:''}
+return `<div class="item click${t.status==='done'?' is-done':''}" onclick="openD(event,'tasks',${t.id})"><div class="t" style="display:flex;gap:10px;align-items:center"><button class="cb${t.status==='done'?' on':''}" aria-label="Toggle done" onclick="doneT(${t.id},event)"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><span class="tt">${esc(t.title)}</span></div><div class="meta"><span class="${t.pri}">● ${t.pri}</span>${t.due?`<span class="${late?'late':''}">${late?'Overdue · ':''}${fd(t.due)}</span>`:''}
 <span style="flex:1"></span>${t.status!='todo'?`<button class="ghost" onclick="mv(${t.id},-1)">←</button>`:''}${t.status!='done'?`<button class="ghost" onclick="mv(${t.id},1)">→</button>`:''}<button class="ghost" onclick="del('tasks',${t.id})">✕</button></div></div>`}
 function mv(i,d){const t=S.tasks.find(x=>x.id==i);t.status=ST[Math.max(0,Math.min(2,ST.indexOf(t.status)+d))];save()}
 function gp(g){return Math.min(100,g.target?Math.round(g.cur/g.target*100):0)}
@@ -238,7 +256,7 @@ Overview(){const open=S.tasks.filter(t=>t.status!='done'),late=open.filter(t=>t.
 up=S.meetings.filter(m=>m.date>=today()).sort((a,b)=>a.date.localeCompare(b.date));
 const top=open.sort((a,b)=>({high:0,medium:1,low:2}[a.pri]-{high:0,medium:1,low:2}[b.pri])).slice(0,5);
 return `<div class="grid"><div class="card stat"><b>${open.length}</b><span>Open tasks</span></div><div class="card stat"><b class="${late.length?'late':''}">${late.length}</b><span>Overdue</span></div><div class="card stat"><b>${up.length}</b><span>Upcoming meetings</span></div><div class="card stat"><b>${S.notes.length}</b><span>Notes</span></div></div>
-<div class="two"><div class="card"><h2>Top priorities</h2>${top.map(t=>`<div class="row click" onclick="openD(event,'tasks',${t.id})"><span>${esc(t.title)}</span><span class="${t.pri}">${t.pri}</span></div>`).join('')||'<div class="empty">Nothing open. Add a task!</div>'}</div>
+<div class="two"><div class="card"><h2>Top priorities</h2>${top.map(t=>`<div class="row click" onclick="openD(event,'tasks',${t.id})"><button class="cb" aria-label="Mark done" onclick="doneT(${t.id},event)"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><span class="tt">${esc(t.title)}</span><span class="${t.pri}">${t.pri}</span></div>`).join('')||'<div class="empty">Nothing open. Add a task!</div>'}</div>
 <div class="card"><h2>Next meetings</h2>${up.slice(0,5).map(m=>`<div class="row click" onclick="openD(event,'meetings',${m.id})"><span>${esc(m.title)}</span><span class="meta">${fd(m.date)}</span></div>`).join('')||'<div class="empty">No upcoming meetings.</div>'}</div>
 <div class="card" style="grid-column:1/-1"><h2>Goals</h2>${S.goals.map(g=>`<div class="click" onclick="openD(event,'goals',${g.id})">${esc(g.title)} <span class="meta">${g.cur}/${g.target} · ${gp(g)}%</span><div class="bar"><i style="width:${gp(g)}%"></i></div></div>`).join('')||'<div class="empty">Set a goal in the Goals tab.</div>'}</div></div>`},
 Tasks(){return `<form onsubmit="event.preventDefault();add('tasks',Object.assign(fv(this),{status:'todo'}));"><input type="text" name="title" placeholder="New task…" required><select name="pri"><option value="medium">Medium</option><option value="high">High</option><option value="low">Low</option></select><input type="date" name="due"><button class="btn">Add</button></form>
@@ -299,6 +317,12 @@ for(let d=1;d<=dim;d++){const s=ymd(new Date(y,mo,d)),l=by[s]||[],n=l.length;
 cells+=`<button class="cd${n?' has':''}${s===t?' today':''}${s===selDay?' sel':''}" onclick="pickDay('${s}')" aria-label="${d}, ${n} meetings"><div class="cn"><span class="dn">${d}</span>${n?`<span class="bdg">${n}</span>`:''}</div>${l.slice(0,2).map(m=>`<span class="chip">${m.time?esc(m.time)+' ':''}${esc(m.title)}</span>`).join('')}${n>2?`<span class="more">+${n-2} more</span>`:''}</button>`}
 const day=by[selDay]||[],mk=ymd(cm).slice(0,7),nm=S.meetings.filter(m=>m.date.slice(0,7)===mk).length;
 return `<div class="card cal"><div class="calh"><b>${cm.toLocaleDateString(undefined,{month:'long',year:'numeric'})} <span class="meta">· ${nm} meeting${nm===1?'':'s'}</span></b><span><button class="ghost" onclick="calNav(-1)" aria-label="Previous month">‹</button><button class="ghost" onclick="calNav(0)">Today</button><button class="ghost" onclick="calNav(1)" aria-label="Next month">›</button></span></div><div class="cg">${wd.map(w=>`<div class="wd">${w}</div>`).join('')}${cells}</div><h2 style="margin-top:16px">${new Date(selDay+'T00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})} <span class="meta">· ${day.length} meeting${day.length===1?'':'s'}</span></h2>${day.map(m=>`<div class="row click" onclick="openD(event,'meetings',${m.id})"><span>${m.time?esc(m.time)+' · ':''}${esc(m.title)}</span><span class="meta">${m.who?esc(m.who):''}${m.link?' · link':''}</span></div>`).join('')||'<div class="empty">No meetings this day. Add one with the form below.</div>'}</div><div style="height:16px"></div>`}
+function doneT(i,ev){if(ev)ev.stopPropagation();const t=S.tasks.find(x=>x.id==i);if(!t)return;
+if(t.status==='done'){t.status='todo';save();return}
+const b=ev&&ev.currentTarget,el=b&&b.closest('.row,.item');
+if(el&&el.classList.contains('completing'))return;
+if(b)b.classList.add('on','fresh','pop');if(el)el.classList.add('completing');
+setTimeout(()=>{t.status='done';save()},700)}
 const SB_URL='https://qawyvpkkorynsnkvyfzj.supabase.co',SB_KEY='sb_publishable_AInq7vY0ovixRdJWrzrCwA_3b8u2V2-';
 let sb=null,user=null,snap={},timer=null,busy=false,again=false;
 let gm=null,gv={code:'',email:''},recovering=/type=recovery/.test(location.hash),pend=null;
