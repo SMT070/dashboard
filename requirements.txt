@@ -1,0 +1,5 @@
+yfinance
+textual
+textual-plotext
+feedparser
+ccxt
