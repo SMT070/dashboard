@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Desk</title>
+<style>
+body{margin:0;background:#000;color:#fff;font:13px Consolas,monospace}
+header{background:#ff9e1b;color:#000;font-weight:bold;padding:4px 10px;display:flex;justify-content:space-between}
+input{width:100%;box-sizing:border-box;background:#1c1c1c;color:#ff9e1b;border:0;padding:8px 10px;font:inherit}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px;padding:4px}
+section{border:1px solid #5a3a00;overflow:auto}
+h2{margin:0;background:#2a1a00;color:#ff9e1b;font-size:13px;padding:3px 6px}
+table{width:100%;border-collapse:collapse}td{padding:2px 6px;white-space:nowrap}
+td+td{text-align:right}tr:nth-child(even){background:#0d0d0d}
+.up{color:#3ddc5a}.down{color:#ff4d4d}
+.wide{grid-column:1/-1}#news{max-height:55vh}#news td{text-align:left}#news td:last-child{white-space:normal}
+a{color:#fff;text-decoration:none}a:hover{color:#ff9e1b}
+svg{width:100%;height:220px}
+#desk{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;height:calc(100vh - 118px)}
+#desk>div{overflow:auto;min-width:0}#desk main{padding:0;margin-bottom:4px;grid-template-columns:1fr 1fr}
+#news{max-height:none;height:100%;box-sizing:border-box}#news h2{position:sticky;top:0}
+tr.mine td,tr.mine a{color:#ffd23f}
+nav{display:flex;gap:4px;padding:3px 4px}button{background:#ff9e1b;color:#000;border:0;font:bold 13px Consolas,monospace;padding:4px 10px;cursor:pointer}
+@media(max-width:900px){#desk{display:block;height:auto}}
+</style></head><body>
+<header><span>MARKET DESK</span><span id="clock"></span></header>
+<input id="cmd" placeholder="> Type a ticker for its chart (TSLA), then Enter">
+<input id="find" placeholder="> Filter news (Nvidia, oil, Israel...)">
+<nav><button id="all">ALL NEWS</button><button id="mine">MY STOCKS NEWS</button><button id="ai">AI BRIEFING</button></nav>
+<div id="desk"><div>
+<main id="panels"></main>
+<section><h2 id="ct">CHART</h2><svg id="chart" viewBox="0 0 1000 220" preserveAspectRatio="none"><polyline fill="none" stroke="#ff9e1b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></section>
+</div><div>
+<section class="wide" id="news"><h2 id="nt">NEWS: loading</h2><table id="nb"></table></section>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+let data = {panels:{}, news:[], failed:[]}, onlyMine = false;
+const MINE = /\b(NVDA|Nvidia|TSLA|Tesla|PLTR|Palantir|AMD|AAPL|Apple|MSFT|Microsoft|META|Meta|GOOGL|Google|Alphabet|AMZN|Amazon|AVGO|Broadcom|MSTR|MicroStrategy|COIN|Coinbase)\b/;
+const NOISE = /declares .*(distribution|dividend)/i;
+function cell(tr, text, cls){ const td = tr.insertCell(); td.textContent = text; if(cls) td.className = cls; return td; }
+function drawNews(){
+  const q = $("find").value.toLowerCase();
+  $("nb").replaceChildren();
+  for (const [when, source, title, link] of data.news){
+    const mine = MINE.test(title);
+    if (NOISE.test(title) || (onlyMine && !mine) || (q && !(title + source).toLowerCase().includes(q))) continue;
+    const tr = $("nb").insertRow();
+    if (mine) tr.className = "mine";
+    cell(tr, new Date(when*1000).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}));
+    cell(tr, source);
+    const a = document.createElement("a"); a.textContent = title; a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    tr.insertCell().append(a);
+  }
+  $("nt").textContent = "NEWS" + (data.failed.length ? " (no items from: " + data.failed.join(", ") + ")" : "");
+}
+async function refresh(){
+  try { data = await (await fetch("/data")).json(); } catch { $("clock").textContent = "SERVER STOPPED"; return; }
+  $("clock").textContent = new Date().toLocaleTimeString("en-GB");
+  $("panels").replaceChildren(...Object.entries(data.panels).map(([name, rows]) => {
+    const s = document.createElement("section"), h = document.createElement("h2"), t = document.createElement("table");
+    h.textContent = name.toUpperCase(); s.append(h, t);
+    for (const [n, last, chg, source] of rows){
+      const tr = t.insertRow(); tr.title = source;
+      cell(tr, n); cell(tr, last); cell(tr, chg, chg[0] === "+" ? "up" : "down");
+    }
+    return s;
+  }));
+  drawNews();
+}
+async function chart(symbol){
+  $("ct").textContent = symbol + ": loading";
+  const v = await (await fetch("/chart?s=" + encodeURIComponent(symbol))).json();
+  const lo = Math.min(...v), hi = Math.max(...v);
+  $("chart").firstChild.setAttribute("points", v.map((y,i) => `${i/(v.length-1)*1000},${210-(y-lo)/(hi-lo||1)*200}`).join(" "));
+  $("ct").textContent = v.length ? `${symbol}  2 YEARS  low ${lo}  high ${hi}  last ${v.at(-1)}` : symbol + ": no data";
+}
+$("cmd").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { chart(e.target.value.trim().toUpperCase()); e.target.value = ""; } };
+$("find").oninput = drawNews;
+$("all").onclick = () => { onlyMine = false; drawNews(); };
+$("mine").onclick = () => { onlyMine = true; drawNews(); };
+$("ai").onclick = async () => {
+  const prices = Object.entries(data.panels).map(([n, r]) => n + ": " + r.map(x => x.slice(0,3).join(" ")).join("; ")).join("\n");
+  const heads = data.news.filter(x => !NOISE.test(x[2])).slice(0,60).map(x => "- " + x[2] + " (" + x[1] + ")").join("\n");
+  const text = "Give me a short market briefing: the main stories, what may affect my stocks, and what to check next. Use only the data below, say when a headline alone is not enough, and give no buy or sell advice.\n\n" + prices + "\n\nHeadlines:\n" + heads;
+  try { await navigator.clipboard.writeText(text); alert("Briefing request copied. Paste it into a Claude chat."); }
+  catch { alert("Copy failed. Click the page and try again."); }
+};
+refresh(); chart("NVDA"); setInterval(refresh, 5000);
+</script></body></html>
